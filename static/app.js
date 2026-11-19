@@ -172,6 +172,8 @@ function setEditorTab(tab){
 }
 function updateSaveButton(){
   $('#save-product').disabled=!ProductAccess.canEdit||state.uploads>0||state.busy||state.uploadErrors.length>0||(typeof BatchUI!=='undefined'&&BatchUI.blocked());
+  $('#save-and-sync').disabled=$('#save-product').disabled;
+  $('#save-and-sync').textContent=state.busy?'处理中…':state.uploads?'图片上传中…':'保存并同步到现货仓库';
   $('#save-product').innerHTML=icon(state.busy?'upload':'check')+(state.busy?'正在保存…':state.uploads?'图片上传中…':'保存产品');
 }
 function renderImages(){
@@ -306,12 +308,12 @@ function chooseVariantPhoto(index){
   $$('[data-choose-photo]',$('#utility-content')).forEach(button=>button.addEventListener('click',()=>{BatchUI.setVariantImage(variant,[button.dataset.choosePhoto],share());closeUtility();}));
 }
 async function saveProduct(event){
-  event.preventDefault();if(state.uploads||state.busy||state.uploadErrors.length)return;readFields();
+  event.preventDefault();if(!ProductAccess.canEdit||state.uploads||state.busy||state.uploadErrors.length)return;const syncAfterSave=event.submitter?.id==='save-and-sync';readFields();
   if(!BatchUI.validForSave())return;
   if(!state.draft.name){setEditorTab('basic');$('[name="name"]',$('#product-form')).focus();toast('请填写产品名称。',true);return;}
   InventoryModel.apply(state.draft);state.draft.variants.forEach(EditorFields.calculate);const issues=EditorFields.issues(state.draft,state.products,state.warehouseRules?.config);showVariantIssues(issues);if(issues.length)return;const draft=structuredClone(state.draft);
   state.busy=true;updateSaveButton();
-  try{await api(draft.id?'/api/products/'+draft.id:'/api/products',{method:'POST',body:draft});state.dirty=false;dialog.close();state.draft=null;await loadProducts();toast('产品已保存，图片和规格已一起关联。');}
+  try{const result=await api(draft.id?'/api/products/'+draft.id:'/api/products',{method:'POST',body:draft});state.dirty=false;dialog.close();state.draft=null;if(syncAfterSave)await SavedSync.run(result.product.id);else{await loadProducts();toast('产品已保存，图片和规格已一起关联。');}}
   catch(err){if(err.issues?.length)showVariantIssues(err.issues);else toast(err.message,true);$('#save-status').textContent='保存未完成，填写内容已保留';}
   finally{state.busy=false;updateSaveButton();}
 }
