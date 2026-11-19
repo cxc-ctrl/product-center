@@ -9,8 +9,6 @@
 #variants-body td.variant-cell-edited input,#variants-body td.variant-cell-edited select{border-color:#e9a54d}
 .variant-scope-note{margin:0 0 10px;color:#9b621f;font-size:12px}
 .variant-no-results{padding:20px;text-align:center;color:#6d8297}
-.variant-selection{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;margin-bottom:8px;border:1px solid #e0e7ef;border-radius:8px;background:#f5f8fb;font-size:12px}
-.variant-selection strong{color:#28465d}.variant-selection small{color:#6d8297}
 .product-dialog .variant-table .variant-select-cell{width:40px;min-width:40px;text-align:center;position:sticky;left:0;background:#f5f8fb;z-index:2}
 .product-dialog .variant-table thead .variant-select-cell{z-index:4}
 .product-dialog .variant-table .variant-select-cell input{width:16px;min-width:16px;max-width:16px;height:16px;min-height:16px;margin:0;accent-color:#ef7939;cursor:pointer}
@@ -18,3 +16,9 @@
 #variants-body tr.variant-selected td.variant-select-cell{background:#fff0e5;box-shadow:inset 3px 0 #ef7939}
 .guest-mode .variant-select-cell{display:none}
 @media(max-width:700px){.variant-tools .variant-search{width:100%}.variant-tools .button{margin-left:0}}
+.variant-table:not(.selecting-skus) .variant-select-cell{display:none}
+.variant-price-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.variant-select-toggle{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:11px;color:#49647c;cursor:pointer}
+.product-dialog .variant-table #variant-batch-select{width:14px;min-width:14px;max-width:14px;height:14px;min-height:14px;margin:0;accent-color:#ef7939}
+#variant-selected-count{margin-left:8px;color:#d76a2f;font-size:11px;font-weight:normal}
+.guest-mode .variant-select-toggle{display:none}

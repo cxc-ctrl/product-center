@@ -18,7 +18,7 @@
  const fields=['sku','name','supply_mode','size','pack_qty','pack_unit','unit_cost','cost','price','material','print_per_sheet','note','print_cost_source','print_sheet_cost','image_ids'];
  const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
  let product=null,baseline=null,records=[],objects=new WeakMap(),sequence=[],counter=0,ready=false,pending=false,selected=new Set();
- function begin(p){product=p;baseline=null;records=[];objects=new WeakMap();sequence=[];counter=0;ready=false;selected=new Set();$('#variant-search').value='';$('#variant-sort').value='group';$('#variant-changed-only').checked=false;}
+ function begin(p){product=p;baseline=null;records=[];objects=new WeakMap();sequence=[];counter=0;ready=false;selected=new Set();$('#variant-batch-select').checked=false;$('#variant-search').value='';$('#variant-sort').value='group';$('#variant-changed-only').checked=false;}
  function record(v){
   if(objects.has(v))return objects.get(v);
   let found=records.find(r=>v.batch_key&&r.batch===v.batch_key)||records.find(r=>v.sku&&r.sku===v.sku);
@@ -45,20 +45,7 @@
   $('#bulk-unit-cost').value='';$$('[data-bulk-field]').forEach(input=>input.value='');
   renderVariants();
  }
- function editSelected(){
-  const target=product,rows=selectedRows();
-  if(!ProductAccess.canEdit||!rows.length||state.busy)return;
-  openUtility(`设置已选 ${rows.length} 个SKU`,
-   `<p>仅修改已勾选的 ${rows.length} 个SKU，未勾选的保持原值。留空的字段不修改，保存产品后生效。</p><div class="field-row"><label class="field">销售价（元/份）<input id="selected-sku-price" type="number" min="0" max="100000000" step="any" placeholder="不修改售价"></label><label class="field">材质<select id="selected-sku-material">${materialSelectOptions('','不修改材质')}</select></label></div><p class="muted">数码打印采用自动成本时，修改材质后会按对应方案重新计算成本。</p><p id="selected-sku-error" class="field-error" role="alert"></p>`,
-   [{label:'取消',action:closeUtility},{label:`应用到已选 ${rows.length} 项`,class:'primary',action:()=>{
-    if(!ProductAccess.canEdit||state.draft!==target||state.busy)return;
-    try{
-     if(!$('#selected-sku-price').checkValidity())throw Error('售价须为0至100000000的有效数字。');
-     if(!EditorFields.applySelected(target,rows,{price:$('#selected-sku-price').value,material:$('#selected-sku-material').value})){ $('#selected-sku-error').textContent='请填写售价或选择材质。';return; }
-     setDirty();renderVariants();WarehouseUI.render();BatchUI.status();closeUtility();toast(`已更新所选 ${rows.length} 个SKU，请保存产品。`);
-    }catch(error){$('#selected-sku-error').textContent=error.message;}
-   }}]);
- }
+ function selecting(){return !!$('#variant-batch-select')?.checked;}
  function render(){
   if(!ready||state.draft!==product)return;
   const body=$('#variants-body');
@@ -86,16 +73,23 @@
   }
   $('#variant-result-count').textContent=`显示 ${visible} / ${rows.length} 条 · 已修改 ${modified} 条`;
   $('#variant-no-results').hidden=visible>0||rows.length===0;
-  const count=selected.size,hiddenCount=count-visibleSelected;
-  $('#variant-selection').hidden=!ProductAccess.canEdit;
-  $('#variant-selected-count').textContent=`已选 ${count} 项`+(hiddenCount?`（其中 ${hiddenCount} 项在当前筛选外）`:'');
-  $('#variant-edit-selected').disabled=!count||!ProductAccess.canEdit||state.busy;
-  $('#variant-clear-selection').disabled=!count||state.busy;
-  const all=$('#variant-select-visible');all.checked=visible>0&&visibleSelected===visible;all.indeterminate=visibleSelected>0&&visibleSelected<visible;all.disabled=!visible||!ProductAccess.canEdit||state.busy;
-  const scoped=filtered()||count>0;$('#variant-scope-note').hidden=!scoped;
-  $('#variant-scope-note').textContent=count?'已勾选部分SKU，请使用“设置已选售价 / 材质”；表头统一修改和全量批量设置暂不可用。保存仍包含全部规格。':'当前已筛选，请勾选需要修改的SKU后设置售价 / 材质；清除筛选后可统一修改全部规格。';
+  const count=selected.size,hiddenCount=count-visibleSelected,mode=selecting();
+  $('.variant-table').classList.toggle('selecting-skus',mode);
+  $('#variant-selected-count').hidden=!mode;
+  $('#variant-selected-count').textContent=`已选 ${count} 项`+(hiddenCount?` · 筛选外 ${hiddenCount} 项`:'');
+  $('#variant-batch-select').disabled=!ProductAccess.canEdit||state.busy;
+  const all=$('#variant-select-visible');all.checked=visible>0&&visibleSelected===visible;all.indeterminate=visibleSelected>0&&visibleSelected<visible;all.disabled=!mode||!visible||!ProductAccess.canEdit||state.busy;
+  const scoped=filtered()||mode;$('#variant-scope-note').hidden=!filtered()||mode;
+  $('#variant-scope-note').textContent='当前已筛选，可开启售价旁的“批量选择”，勾选需要修改的SKU。';
   if(scoped)$$('.variant-table thead [data-bulk-field],#bulk-unit-cost,#bulk-variants').forEach(e=>e.disabled=true);
   else $('#bulk-variants').disabled=!ProductAccess.canEdit;
+  for(const field of ['price','material']){
+   const input=$(`[data-bulk-field="${field}"]`);
+   if(mode)input.disabled=!count||!ProductAccess.canEdit||state.busy;
+   const label=mode?(count?`修改已选 ${count} 项`:'先勾选SKU'):(field==='price'?'统一售价':'统一材质（不修改）');
+   if(field==='price')input.placeholder=label;else input.options[0].textContent=label;
+   input.title=mode?'仅修改勾选的SKU，留空不修改':'修改全部SKU，留空不修改';
+  }
   $('#variant-undo').disabled=!ProductAccess.canEdit||!state.dirty||state.busy||state.uploads>0;
   ProductAccess.apply();
  }
@@ -112,8 +106,7 @@
    for(const tr of $$('#variants-body tr[data-row]'))if(!tr.hidden){const id=record(product.variants[Number(tr.dataset.row)]).id;if(event.target.checked)selected.add(id);else selected.delete(id);}
    selectionChanged();
   });
-  $('#variant-clear-selection').addEventListener('click',()=>{selected.clear();selectionChanged();});
-  $('#variant-edit-selected').addEventListener('click',editSelected);
+  $('#variant-batch-select').addEventListener('change',()=>{selected.clear();selectionChanged();});
   $('#variants-body').addEventListener('focusout',schedule);
   $('#variant-search').addEventListener('input',()=>renderVariants());
   $('#variant-search').addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});
@@ -127,6 +120,6 @@
    ]);
   });
  }
- root.VariantTools={begin,capture,render,schedule,reveal,init,filtered,compare,styleName,selectedRows};
+ root.VariantTools={begin,capture,render,schedule,reveal,init,filtered,compare,styleName,selectedRows,selecting};
  if(typeof module!=='undefined')module.exports={compare,styleName};
 })(globalThis);
