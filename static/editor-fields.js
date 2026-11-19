@@ -74,6 +74,27 @@
     }
     return true;
   }
+  function applySelected(product,selected,changes){
+    const rows=[...new Set(selected)].filter(row=>product.variants.includes(row));
+    if(!rows.length)throw Error('请先勾选需要修改的SKU。');
+    const values={};
+    if(changes.price!==''&&changes.price!=null){
+      if(!hasNumber(changes.price)||Number(changes.price)>100000000)throw Error('售价须为0至100000000的有效数字。');
+      values.price=Number(changes.price);
+    }
+    if(changes.material!=null&&String(changes.material).trim()){
+      values.material=String(changes.material).trim();
+      if(values.material.length>160)throw Error('材质名称过长。');
+    }
+    if(!Object.keys(values).length)return false;
+    // Selected prices are independent overrides, including the first generated row.
+    // Do not change batch defaults or propagate through first-row shared editing.
+    for(const row of rows){
+      Object.assign(row,values);
+      if(row.batch_key&&Object.hasOwn(values,'price'))row.batch_overrides=[...new Set([...(row.batch_overrides||[]),'price'])];
+    }
+    return true;
+  }
   function issues(p,known=[],shared=null){
     const errors=[],add=(row,field,label)=>errors.push({row,field,message:`第${row+1}行：请填写${label}。`});
     if(!p.variants.length)return [{row:0,field:'name',message:'请至少填写一条完整的销售规格。'}];
@@ -97,5 +118,5 @@
     });
     return errors;
   }
-  const api={materials,calculate,issues,workOrder,automatic,manualCost,applyUnitCost,applyHeader};root.EditorFields=api;if(typeof module!=='undefined')module.exports=api;
+  const api={materials,calculate,issues,workOrder,automatic,manualCost,applyUnitCost,applyHeader,applySelected};root.EditorFields=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
