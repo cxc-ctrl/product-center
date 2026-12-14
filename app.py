@@ -24,6 +24,10 @@ import uuid
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+# Imported helpers must share the running server's Problem, lock and auth state.
+if __name__ == '__main__':
+    sys.modules['app'] = sys.modules[__name__]
+
 from catalog_import import parse_catalog
 from image_processing import compress_image, make_thumbnail, MAX_IMAGE_BYTES, MAX_INPUT_BYTES
 
