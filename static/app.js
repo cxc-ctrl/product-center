@@ -50,7 +50,7 @@ async function api(path,options={}){
   if(options.body && !(options.body instanceof File) && !(options.body instanceof Blob) && typeof options.body!=='string'){
     headers['Content-Type']='application/json';options.body=JSON.stringify(options.body);
   }
-  const res=await fetch(path,{credentials:'same-origin',...options,headers});
+  const res=await fetch(productPath(path),{credentials:'same-origin',...options,headers});
   if(!res.ok){
     let value;try{value=await res.json();}catch{value={error:'操作未完成，请稍后重试。'};}
     const err=Object.assign(new Error(value.error),value,{status:res.status});
@@ -112,7 +112,7 @@ function filtered(){
   products.sort(order==='name'?(a,b)=>a.name.localeCompare(b.name,'zh-CN'):order==='created'?(a,b)=>b.created_at-a.created_at:order==='sku'?(a,b)=>b.variants.length-a.variants.length:(a,b)=>b.updated_at-a.updated_at||a.name.localeCompare(b.name,'zh-CN'));
   return products;
 }
-function imageURL(id,thumbnail=false){const image=state.images[id];return thumbnail?(image?.thumbnail_url||image?.url||''):(image?.url||'');}
+function imageURL(id,thumbnail=false){const image=state.images[id];return productPath(thumbnail?(image?.thumbnail_url||image?.url||''):(image?.url||''));}
 function previewImage(id,alt='',eager=false){return `<img src="${imageURL(id,true)}" data-full-src="${imageURL(id)}" alt="${escapeHTML(alt)}" width="384" height="384" loading="${eager?'eager':'lazy'}" decoding="async">`;}
 function placeholder(){return `<div class="image-placeholder"><span class="placeholder-icon">${icon('image')}</span><small>${ProductAccess.canEdit?'添加产品图片':'暂无产品图片'}</small></div>`;}
 function syncStatus(product){return WarehouseSyncStatus.status(product,state.warehouseSyncs?.[product.id],state.warehouseSyncStates?.[product.id],state.warehouseRules?.basis);}
@@ -452,3 +452,7 @@ async function start(){
   catch(err){toast(err.message||'暂时无法连接产品中心。',true);}
 }
 bind();VariantTools.init();start();
+
+function productPath(path) {
+  return path && path.startsWith('/') && location.pathname.startsWith('/productCenter/') ? '/productCenter' + path : path;
+}

@@ -533,7 +533,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def guard(self, mutation=False):
         hostname = urllib.parse.urlsplit('http://' + self.headers.get('Host', '')).hostname
-        if hostname not in {'127.0.0.1', 'localhost', '::1', PUBLIC_HOST}:
+        if not (self.prefix and hostname in {'admin.qiyinbz.com', 'private.qiyinbz.com'}) and hostname not in {'127.0.0.1', 'localhost', '::1', PUBLIC_HOST}:
             raise Problem('访问地址无效。', 403)
         if mutation:
             origin = self.headers.get('Origin')
@@ -550,6 +550,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_request(self, mutation):
         try:
+            self.prefix = '/productCenter' if self.path.startswith('/productCenter/') else ''
+            if self.prefix:
+                self.path = self.path[len(self.prefix):]
+            elif self.headers.get('X-Forwarded-Prefix') == '/productCenter':
+                self.prefix = '/productCenter'
             self.guard(mutation)
             path = urllib.parse.urlsplit(self.path).path
             if path == '/api/health':
@@ -573,6 +578,11 @@ class Handler(BaseHTTPRequestHandler):
             file = STATIC / ('index.html' if path == '/' else path.lstrip('/'))
             if not file.resolve().is_relative_to(STATIC.resolve()) or not file.is_file():
                 raise Problem('页面不存在。', 404)
+            if file.name == 'index.html' and self.prefix:
+                html = file.read_text(encoding='utf-8')
+                html = html.replace('href="/', 'href="/productCenter/').replace('src="/', 'src="/productCenter/')
+                html = html.replace('http://192.168.22.205:8003', '/xcWarehouse/')
+                return self.send(html.encode(), mime='text/html; charset=utf-8')
             return self.send(file.read_bytes(), mime=mimetypes.guess_type(file.name)[0] or 'application/octet-stream')
         except Problem as exc:
             self.send({'error': exc.message, **exc.extra}, status=exc.status)
@@ -601,8 +611,8 @@ class Handler(BaseHTTPRequestHandler):
             con.execute('DELETE FROM sessions WHERE expires<?', (int(now),))
             con.execute('INSERT INTO sessions VALUES(?,?)', (hashlib.sha256(token.encode()).hexdigest(), int(now) + 7 * 86400))
         LOGIN_ATTEMPTS.pop(addr, None)
-        secure = '; Secure' if os.environ.get('PRODUCT_CENTER_PUBLIC_URL', '').startswith('https://') else ''
-        return self.send({'ok': True}, extra_headers={'Set-Cookie': 'product_session=' + token + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800' + secure})
+        secure = '; Secure' if self.prefix or os.environ.get('PRODUCT_CENTER_PUBLIC_URL', '').startswith('https://') else ''
+        return self.send({'ok': True}, extra_headers={'Set-Cookie': 'product_session=' + token + '; HttpOnly; SameSite=Strict; Path=' + self.prefix + '/; Max-Age=604800' + secure})
 
     def selected_products(self, con, payload):
         ids = payload.get('ids')
@@ -675,7 +685,7 @@ class Handler(BaseHTTPRequestHandler):
             if match:
                 with db() as con:
                     con.execute('DELETE FROM sessions WHERE token_hash=?', (hashlib.sha256(match[1].encode()).hexdigest(),))
-            return self.send({'ok': True}, extra_headers={'Set-Cookie': 'product_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'})
+            return self.send({'ok': True}, extra_headers={'Set-Cookie': 'product_session=; HttpOnly; SameSite=Strict; Path=' + self.prefix + '/; Max-Age=0'})
         if path == '/api/products' and not mutation:
             with db() as con:
                 products = [record(r) for r in con.execute('SELECT * FROM products ORDER BY updated_at DESC,id')]
