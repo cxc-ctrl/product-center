@@ -118,5 +118,15 @@
     });
     return errors;
   }
-  const api={materials,calculate,issues,workOrder,automatic,manualCost,applyUnitCost,applyHeader,applySelected};root.EditorFields=api;if(typeof module!=='undefined')module.exports=api;
+  function quantityFromName(value){
+    const text=String(value||'').normalize('NFKC').replace(/\s/g,'');
+    const matches=[...text.matchAll(/(合计|总计|共)?(\d+)(?:个|贴|张|枚|套|片|只|本|包|卷|份|件|条|对|盒|袋|支|根|块)/g)];
+    const totals=matches.filter(m=>m[1]);
+    const list=totals.length?totals:matches;
+    if(list.length!==1)return null;
+    const m=list[0],n=Number(m[2]);
+    if(!m[1]&&(/[.×xX*各每第]$|\d[-~至到,]$/.test(text.slice(0,m.index))||/[各每]/.test(text)||/[×xX*]/.test(text.slice(m.index+m[0].length))))return null;
+    return n>=1&&n<=100000?n:null;
+  }
+  const api={quantityFromName,materials,calculate,issues,workOrder,automatic,manualCost,applyUnitCost,applyHeader,applySelected};root.EditorFields=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
